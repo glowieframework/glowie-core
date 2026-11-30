@@ -736,13 +736,14 @@ class Firefly
     }
 
     /**
-     * Clears the error log.
+     * Clears the error logs.
      */
-    private static function __clearLog()
+    private static function __clearLogs()
     {
-        $file = config('error_reporting.file', storage_path('error.log'));
-        file_put_contents($file, '');
-        self::print(self::color('[' . date('Y-m-d H:i:s') . '] Error log cleared successfully!', 'green'));
+        $dir = config('error_reporting.path', storage_path('logs'));
+        if (!is_writable($dir)) throw new FileException('Directory "' . $dir . '" is not writable, please check your chmod settings');
+        foreach (Util::getFiles($dir . '/*') as $filename) unlink($filename);
+        self::print(self::color('[' . date('Y-m-d H:i:s') . '] Error logs cleared successfully!', 'green'));
         return true;
     }
 
@@ -1463,7 +1464,7 @@ class Firefly
         self::print('  <color="yellow">routes</color> <color="blue">--order</color> | Prints a list of all application routes');
         self::print('  <color="yellow">clear-cache</color> | Clears the application cache folder');
         self::print('  <color="yellow">clear-session</color> | Clears the application session folder');
-        self::print('  <color="yellow">clear-log</color> | Clears the application error log');
+        self::print('  <color="yellow">clear-logs</color> | Clears the application error logs');
         self::print('  <color="yellow">clear-queue</color> <color="blue">--name</color> <color="cyan">-success -pending -failed</color> | Clears the jobs queue');
         self::print('  <color="yellow">generate-keys</color> | Regenerates the application secret keys');
         self::print('  <color="yellow">encrypt-env</color> <color="blue">--key</color> | Encrypts the environment config file');

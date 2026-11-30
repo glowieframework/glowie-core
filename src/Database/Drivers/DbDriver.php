@@ -2,6 +2,8 @@
 
 namespace Glowie\Core\Database\Drivers;
 
+use PDO;
+
 /**
  * Base for Glowie database drivers.
  * @category Database

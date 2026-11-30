@@ -49,12 +49,18 @@ trait ElementTrait
         }
 
         // Parses the data recursively
-        foreach ($data as $key => $value) {
+        $parse = function ($value) use (&$parse) {
             if (Util::isAssociativeArray($value)) {
-                $this->__data[$key] = element($value, true);
+                return element($value, true);
+            } else if (is_array($value)) {
+                return array_map($parse, $value);
             } else {
-                $this->__data[$key] = $value;
+                return $value;
             }
+        };
+
+        foreach ($data as $key => $value) {
+            $this->__data[$key] = $parse($value);
         }
     }
 

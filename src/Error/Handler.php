@@ -2,12 +2,11 @@
 
 namespace Glowie\Core\Error;
 
-use Config;
-use Util;
 use Glowie\Core\Http\Rails;
 use Glowie\Core\View\Buffer;
 use Glowie\Core\Collection;
 use Glowie\Core\Http\Response;
+use Util;
 use ErrorException;
 use Throwable;
 
@@ -54,7 +53,7 @@ class Handler
      */
     public static function errorHandler(int $level, string $message, ?string $file = null, ?int $line = 0)
     {
-        if ($level === E_DEPRECATED || $level === E_USER_DEPRECATED) return;
+        if (config('error_reporting.ignore_deprecations', true) && in_array($level, [E_DEPRECATED, E_USER_DEPRECATED])) return;
         throw new ErrorException($message, 0, $level, $file ?? '', $line);
     }
 
@@ -286,15 +285,17 @@ class Handler
     }
 
     /**
-     * Logs the error to the error.log file.
+     * Logs the error to the logs file.
      * @param string $content Content to append to the file.
      */
     public static function log(string $content)
     {
         if (!config('error_reporting.logging', true)) return;
-        $file = config('error_reporting.file', Util::location('storage/error.log'));
-        if (!is_writable(dirname($file))) return;
-        @file_put_contents($file, $content, FILE_APPEND);
+        $path = config('error_reporting.path', storage_path('logs'));
+        if (!is_dir($path)) mkdir($path, 0775, true);
+        if (!is_writable($path)) return;
+        $file = $path . '/' . date('Y-m-d') . '.log';
+        file_put_contents($file, $content, FILE_APPEND);
     }
 
     /**

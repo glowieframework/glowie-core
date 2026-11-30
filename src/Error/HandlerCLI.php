@@ -3,10 +3,8 @@
 namespace Glowie\Core\Error;
 
 use Glowie\Core\CLI\Firefly;
-use Config;
 use ErrorException;
 use Exception;
-use Util;
 
 /**
  * CLI error handler for Glowie application.
@@ -55,7 +53,7 @@ class HandlerCLI
     {
         // Error logging
         $date = date('Y-m-d H:i:s');
-        self::log("[{$date}] {$e->getMessage()} at file {$e->getFile()}:{$e->getLine()}\n{$e->getTraceAsString()}\n\n");
+        Handler::log("[{$date}] {$e->getMessage()} at file {$e->getFile()}:{$e->getLine()}\n{$e->getTraceAsString()}\n\n");
 
         // Display the error
         if (error_reporting()) {
@@ -98,15 +96,5 @@ class HandlerCLI
 
         // Returns the result
         return '<color="magenta">' . $line . ' | </color><color="cyan">' . trim($text[$line - 1]) . '</color>';
-    }
-
-    /**
-     * Logs the error to the error.log file.
-     * @param string $content Content to append to the file.
-     */
-    private static function log(string $content)
-    {
-        if (!config('error_reporting.logging', true)) return;
-        file_put_contents(config('error_reporting.file', Util::location('storage/error.log')), $content, FILE_APPEND);
     }
 }
