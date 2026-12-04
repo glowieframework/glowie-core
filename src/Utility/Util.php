@@ -547,13 +547,16 @@ class Util
      */
     public static function recursiveGet($target, $key, $default = null)
     {
+        // Null keys are treated as empty strings
+        $key = $key ?? '';
+
         // Checks if the key already exists without dot notation
-        if ((is_array($target) || $target instanceof Collection) && array_key_exists($key, $target)) return $target[$key];
+        if ((is_array($target) || $target instanceof Collection) && array_key_exists($key, $target instanceof Collection ? $target->toArray() : $target)) return $target[$key];
         if (is_object($target) && isset($target->{$key})) return $target->{$key};
 
         // Loops through each segment of the key
         foreach (explode('.', $key) as $segment) {
-            if ((is_array($target) || $target instanceof Collection) && array_key_exists($segment, $target)) {
+            if ((is_array($target) || $target instanceof Collection) && array_key_exists($segment, $target instanceof Collection ? $target->toArray() : $target)) {
                 $target = $target[$segment];
             } else if (is_object($target) && isset($target->{$segment})) {
                 $target = $target->{$segment};
@@ -575,7 +578,7 @@ class Util
     public static function arraySet(array &$array, $key, $value)
     {
         $item = &$array;
-        foreach (explode('.', $key) as $segment) {
+        foreach (explode('.', (string)$key) as $segment) {
             if (!is_array($item) || !array_key_exists($segment, $item)) $item[$segment] = [];
             $item = &$item[$segment];
         }
@@ -589,7 +592,7 @@ class Util
      */
     public static function arrayDelete(array &$array, $key)
     {
-        $keys = explode('.', $key);
+        $keys = explode('.', (string)$key);
         $lastKey = array_pop($keys);
         $item = &$array;
         foreach ($keys as $segment) {
@@ -1055,7 +1058,7 @@ class Util
     /**
      * Checks if a variable is empty.\
      * A numeric/bool safe version of PHP `empty()` function.
-     * @var mixed $variable Variable to be checked.
+     * @param mixed $variable Variable to be checked.
      * @return bool Returns true if the variable is empty, false otherwise.
      */
     public static function isEmpty($variable)

@@ -338,6 +338,7 @@ trait ElementTrait
      * @param string|int $offset Key to get value (accepts dot notation keys).
      * @return mixed Returns the value if exists or null if not.
      */
+    #[\ReturnTypeWillChange]
     public function offsetGet($offset)
     {
         return $this->get($offset);
@@ -366,6 +367,7 @@ trait ElementTrait
      * Returns the current property from the Element.
      * @return mixed Current property.
      */
+    #[\ReturnTypeWillChange]
     public function current()
     {
         return current($this->__data);
@@ -375,6 +377,7 @@ trait ElementTrait
      * Returns the key of the current property from the Element.
      * @return mixed Current key.
      */
+    #[\ReturnTypeWillChange]
     public function key()
     {
         return key($this->__data);

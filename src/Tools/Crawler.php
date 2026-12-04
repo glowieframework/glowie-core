@@ -682,7 +682,7 @@ class Crawler
             }
         } finally {
             // Closes the connection
-            if (is_resource($curl) || is_object($curl)) curl_close($curl);
+            if (is_resource($curl)) curl_close($curl);
         }
 
         // Returns the result

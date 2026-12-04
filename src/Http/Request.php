@@ -96,7 +96,7 @@ class Request implements JsonSerializable
      */
     public function getURI()
     {
-        $result = trim(mb_substr(trim(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/'), mb_strlen(APP_FOLDER)), '/');
+        $result = trim(mb_substr(trim(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?? '', '/'), mb_strlen(APP_FOLDER)), '/');
         return !is_empty($result) ? $result : '/';
     }
 

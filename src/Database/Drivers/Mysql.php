@@ -54,7 +54,7 @@ class Mysql implements DbDriver
         }
 
         // Passes the DB options
-        $options = array_replace(self::DEFAULT_OPTIONS, [PDO::MYSQL_ATTR_INIT_COMMAND => $initQuery], $database['options'] ?? []);
+        $options = array_replace(self::DEFAULT_OPTIONS, [1002 => $initQuery], $database['options'] ?? []);
 
         // Returns the connection
         return new PDO($dsn, $database['username'], $database['password'], $options);

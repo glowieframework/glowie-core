@@ -925,6 +925,7 @@ class Collection implements ArrayAccess, JsonSerializable, Iterator, Countable
      * @param string|int $offset Key to get value (accepts dot notation keys).
      * @return mixed Returns the value if exists or null if not.
      */
+    #[\ReturnTypeWillChange]
     public function offsetGet($offset)
     {
         return $this->get($offset);
@@ -953,6 +954,7 @@ class Collection implements ArrayAccess, JsonSerializable, Iterator, Countable
      * Returns the current item from the Collection.
      * @return mixed Current item.
      */
+    #[\ReturnTypeWillChange]
     public function current()
     {
         return current($this->__data);
@@ -962,6 +964,7 @@ class Collection implements ArrayAccess, JsonSerializable, Iterator, Countable
      * Returns the key of the current item from the Collection.
      * @return mixed Current key.
      */
+    #[\ReturnTypeWillChange]
     public function key()
     {
         return key($this->__data);
