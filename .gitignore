@@ -4,4 +4,3 @@ composer.lock
 
 # PhpDocumentor
 .phpdoc
-build-docs.sh

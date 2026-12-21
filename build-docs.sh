@@ -1,0 +1,1 @@
+docker run -it --rm -u $(id -u):$(id -g) -v .:/data phpdoc/phpdoc:3
