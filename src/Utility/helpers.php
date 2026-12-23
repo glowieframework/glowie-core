@@ -558,13 +558,13 @@ if (!function_exists('when')) {
     /**
      * Returns a value when a condition is true.
      * @param boolean $condition Condition to be evaluated.
-     * @param mixed $return Return value. If is a callable, the result of the function will be returned.
+     * @param mixed $return Return value. If is a function (not a string), the result of the function will be returned.
      * @return mixed Returns the value according to the condition evaluation.
      */
     function when(bool $condition, $return)
     {
         if (!$condition) return null;
-        if (!is_callable($return)) return $return;
+        if (is_string($return) || !is_callable($return)) return $return;
         return call_user_func_array($return, [$condition]);
     }
 }
@@ -573,13 +573,13 @@ if (!function_exists('unless')) {
     /**
      * Returns a value when a condition is false.
      * @param boolean $condition Condition to be evaluated.
-     * @param mixed $return Return value. If is a callable, the result of the function will be returned.
+     * @param mixed $return Return value. If is a function (not a string), the result of the function will be returned.
      * @return mixed Returns the value according to the condition evaluation.
      */
     function unless(bool $condition, $return)
     {
         if ($condition) return null;
-        if (!is_callable($return)) return $return;
+        if (is_string($return) || !is_callable($return)) return $return;
         return call_user_func_array($return, [$condition]);
     }
 }

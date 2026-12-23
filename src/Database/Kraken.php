@@ -178,6 +178,30 @@ class Kraken
     }
 
     /**
+     * Splits a comma separated list of columns, ignoring commas inside parentheses.
+     * @param string $columns List of columns.
+     * @return array Returns an array of columns.
+     */
+    private function splitColumns(string $columns)
+    {
+        $result = [];
+        $depth = 0;
+        $current = '';
+        foreach (preg_split('//u', $columns, -1, PREG_SPLIT_NO_EMPTY) as $char) {
+            if ($char === '(') $depth++;
+            if ($char === ')') $depth--;
+            if ($char === ',' && $depth === 0) {
+                if (trim($current) !== '') $result[] = trim($current);
+                $current = '';
+                continue;
+            }
+            $current .= $char;
+        }
+        if (trim($current) !== '') $result[] = trim($current);
+        return $result;
+    }
+
+    /**
      * Appends a SELECT statement to the existing one in the query.
      * @param mixed $columns (Optional) Columns to select in the query. Can be a single column name or an array of columns.
      * @return $this Current instance for nested calls.
@@ -185,7 +209,8 @@ class Kraken
     public function addSelect($columns = '*')
     {
         if ($this->_instruction !== 'SELECT DISTINCT') $this->_instruction = 'SELECT';
-        $columns = array_map([$this, 'escapeIdentifier'], is_array($columns) ? $columns : [$columns]);
+        if (!is_array($columns)) $columns = is_string($columns) ? $this->splitColumns($columns) : [$columns];
+        $columns = array_map([$this, 'escapeIdentifier'], $columns);
         $this->_select .= (!is_empty($this->_select) ? ', ' : '') . implode(', ', $columns);
         return $this;
     }
@@ -1368,7 +1393,21 @@ class Kraken
      */
     public function orderBy($column, string $direction = 'ASC')
     {
-        $direction = mb_strtoupper($direction);
+        // Parses an array of columns
+        if (is_array($column)) {
+            foreach ($column as $key => $value) {
+                if (is_int($key)) {
+                    $this->orderBy($value, $direction);
+                } else {
+                    $this->orderBy($key, $value);
+                }
+            }
+            return $this;
+        }
+
+        $direction = mb_strtoupper(trim($direction));
+        $direction = preg_replace('/\s+/', ' ', $direction);
+        if (!preg_match('/^(ASC|DESC)( NULLS (FIRST|LAST))?$/', $direction)) throw new Exception('orderBy(): Invalid order direction "' . $direction . '"');
         $column = $this->escapeIdentifier($column);
         $this->_order[] = "{$column} {$direction}";
         return $this;
@@ -1390,7 +1429,19 @@ class Kraken
      */
     public function orderByRandom()
     {
-        $this->_order[] = "RAND()";
+        switch ($this->getDriver()) {
+            case 'pgsql':
+            case 'sqlite':
+                $this->_order[] = 'RANDOM()';
+                break;
+            case 'sqlsrv':
+            case 'dblib':
+                $this->_order[] = 'NEWID()';
+                break;
+            default:
+                $this->_order[] = 'RAND()';
+                break;
+        }
         return $this;
     }
 

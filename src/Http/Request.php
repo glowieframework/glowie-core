@@ -192,6 +192,18 @@ class Request implements JsonSerializable
     }
 
     /**
+     * **(Internal use only)** Merges the route parameters into the request data.\
+     * Values from the query string, POST and JSON body have priority over the route parameters.
+     * @param array $params Associative array of route parameters.
+     * @return Request Current Request instance for nested calls.
+     */
+    public function mergeRouteParams(array $params)
+    {
+        if (!empty($params)) $this->set(array_merge($params, $this->toArray()));
+        return $this;
+    }
+
+    /**
      * Gets the request vars from the request body only.
      * @return Element Returns an Element with the request vars.
      */

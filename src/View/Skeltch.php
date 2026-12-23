@@ -27,10 +27,10 @@ class Skeltch
     private static $directives = [];
 
     /**
-     * Current loop pointer.
+     * Stack of loop pointers (for nested loops).
      * @var int
      */
-    private static $loop = -1;
+    private static $loops = [];
 
     /**
      * Runs Skeltch view preprocessor.
@@ -109,7 +109,7 @@ class Skeltch
         $code = preg_replace('~(?<!@){\s*notempty\s*\((.+?)\)\s*}~is', '<?php if(isset($1) && !is_empty($1)): ?>', $code);
         $code = preg_replace('~(?<!@){\s*notset\s*\((.+?)\)\s*}~is', '<?php if(!isset($1)): ?>', $code);
         $code = preg_replace('~(?<!@){\s*env\s*\((.+?)\)\s*}~is', '<?php if(config(\'env\') === $1): ?>', $code);
-        $code = preg_replace('~(?<!@){\s*lang\s*\((.+?)\)\s*}~is', '<?php if(Babel::getActiveLanguage === $1): ?>', $code);
+        $code = preg_replace('~(?<!@){\s*lang\s*\((.+?)\)\s*}~is', '<?php if(Babel::getActiveLanguage() === $1): ?>', $code);
         $code = preg_replace('~(?<!@){\s*else\s*if\s*\((.+?)\)\s*}~is', '<?php elseif($1): ?>', $code);
         $code = preg_replace('~(?<!@){\s*else\s*}~is', '<?php else: ?>', $code);
         $code = preg_replace('~(?<!@){\s*auth\s*(?:\((.+?)\))?\s*}~is', '<?php if(auth($1)->check()): ?>', $code);
@@ -204,7 +204,7 @@ class Skeltch
         $code = preg_replace('~(?<!@){\s*while\s*\((.+?)\)\s*}~is', '<?php while($1): ?>', $code);
         $code = preg_replace('~(?<!@){\s*case\s*\((.+?)\)\s*}~is', '<?php case($1): ?>', $code);
         $code = preg_replace('~(?<!@){\s*default\s*}~is', '<?php default: ?>', $code);
-        $code = preg_replace('~(?<!@){\s*/foreach\s*}~is', '<?php endforeach; ?>', $code);
+        $code = preg_replace('~(?<!@){\s*/foreach\s*}~is', '<?php endforeach; $loop = self::popLoop(); ?>', $code);
         $code = preg_replace('~(?<!@){\s*/for\s*}~is', '<?php endfor; ?>', $code);
         $code = preg_replace('~(?<!@){\s*/switch\s*}~is', '<?php endswitch; ?>', $code);
         $code = preg_replace('~(?<!@){\s*/while\s*}~is', '<?php endwhile; ?>', $code);
@@ -223,19 +223,39 @@ class Skeltch
     {
         return preg_replace_callback('~(?<!@){\s*foreach\s*\((.+?)\s+as\s+(.+?)(\s+=>\s+(.*?))?\)\s*}~is', function ($matches) {
             if (isset($matches[4])) {
-                return sprintf('<?php self::resetLoop(); foreach(%s as %s => %s): $loop = self::getLoop(%s); ?>', $matches[1], $matches[2], $matches[4], $matches[1]);
+                return sprintf('<?php self::pushLoop(); foreach(%s as %s => %s): $loop = self::getLoop(%s); ?>', $matches[1], $matches[2], $matches[4], $matches[1]);
             } else {
-                return sprintf('<?php self::resetLoop(); foreach(%s as %s): $loop = self::getLoop(%s); ?>', $matches[1], $matches[2], $matches[1]);
+                return sprintf('<?php self::pushLoop(); foreach(%s as %s): $loop = self::getLoop(%s); ?>', $matches[1], $matches[2], $matches[1]);
             }
         }, $code, -1, $count, PREG_UNMATCHED_AS_NULL);
     }
 
     /**
+     * Starts a new loop pointer.
+     */
+    public static function pushLoop()
+    {
+        self::$loops[] = ['index' => -1, 'data' => null];
+    }
+
+    /**
+     * Ends the current loop pointer.
+     * @return Element|null Returns the parent loop data, or null if there is none.
+     */
+    public static function popLoop()
+    {
+        array_pop(self::$loops);
+        if (empty(self::$loops)) return null;
+        return self::$loops[array_key_last(self::$loops)]['data'];
+    }
+
+    /**
      * Resets the loop pointer.
+     * @deprecated Kept for views compiled by older versions. Use `pushLoop()` instead.
      */
     public static function resetLoop()
     {
-        self::$loop = -1;
+        self::pushLoop();
     }
 
     /**
@@ -245,17 +265,24 @@ class Skeltch
      */
     public static function getLoop($variable)
     {
-        self::$loop++;
-        return element([
-            'index' => self::$loop,
-            'iteration' => self::$loop + 1,
-            'remaining' => count($variable) - self::$loop - 1,
-            'count' => count($variable),
-            'first' => self::$loop == 0,
-            'last' => self::$loop == (count($variable) - 1),
-            'even' => self::$loop % 2 == 0,
-            'odd' => self::$loop % 2 != 0
+        if (empty(self::$loops)) self::pushLoop();
+        $i = array_key_last(self::$loops);
+        $index = ++self::$loops[$i]['index'];
+        $count = is_countable($variable) ? count($variable) : 0;
+        $data = element([
+            'index' => $index,
+            'iteration' => $index + 1,
+            'remaining' => $count - $index - 1,
+            'count' => $count,
+            'first' => $index == 0,
+            'last' => $index == ($count - 1),
+            'even' => $index % 2 == 0,
+            'odd' => $index % 2 != 0,
+            'depth' => $i + 1,
+            'parent' => $i > 0 ? self::$loops[$i - 1]['data'] : null
         ]);
+        self::$loops[$i]['data'] = $data;
+        return $data;
     }
 
     /**

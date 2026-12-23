@@ -308,10 +308,28 @@ class View implements JsonSerializable
 
     /**
      * Resets the loop pointer.
+     * @deprecated Kept for views compiled by older versions.
      */
     public static function resetLoop()
     {
         Skeltch::resetLoop();
+    }
+
+    /**
+     * Starts a new loop pointer.
+     */
+    public static function pushLoop()
+    {
+        Skeltch::pushLoop();
+    }
+
+    /**
+     * Ends the current loop pointer.
+     * @return \Glowie\Core\Element|null Returns the parent loop data, or null if there is none.
+     */
+    public static function popLoop()
+    {
+        return Skeltch::popLoop();
     }
 
     /**

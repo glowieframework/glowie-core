@@ -1729,6 +1729,8 @@ class Model extends Kraken implements JsonSerializable
 
                         case 'password':
                         case 'hash':
+                            // Skips values that are already hashed (e.g. when saving a filled entity)
+                            if (is_string($data[$field]) && password_get_info($data[$field])['algoName'] !== 'unknown') break;
                             $data[$field] = password_hash($data[$field], $params[1] ?? PASSWORD_DEFAULT);
                             break;
 

@@ -130,7 +130,6 @@ class Migrator
 
             // Instantiates the migration class
             $migration = new $classname;
-            if (is_callable([$migration, 'init'])) $migration->init();
 
             // Checks if the migration was already applied
             if (!$migration->isApplied()) {
@@ -188,7 +187,6 @@ class Migrator
 
             // Instantiates the migration class
             $migration = new $classname;
-            if (is_callable([$migration, 'init'])) $migration->init();
 
             // Checks if the migration was already applied
             if ($migration->isApplied()) {

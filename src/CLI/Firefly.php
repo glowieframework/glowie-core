@@ -841,10 +841,9 @@ class Firefly
         // Generate key and hash it
         $key = self::getArg('key', Util::randomToken());
         if (is_empty($key)) throw new ConsoleException(self::getCommand(), self::getArgs(), 'Missing required argument "key" for this command');
-        $iv = mb_substr($key, 0, 16);
 
         // Encrypts the data
-        $content = openssl_encrypt($content, 'AES-256-CBC', $key, 0, $iv);
+        $content = Util::encryptWithSecret($content, $key);
 
         // Saves the new content
         file_put_contents(app_path('../.env.encrypted'), $content);
@@ -862,7 +861,6 @@ class Firefly
         // Get key
         $key = self::argOrInput('key', 'Decryption key: ');
         if (is_empty($key)) throw new ConsoleException(self::getCommand(), self::getArgs(), 'Missing required argument "key" for this command');
-        $iv = mb_substr($key, 0, 16);
 
         // Reads the encrypted config file content
         $file = app_path('../.env.encrypted');
@@ -870,7 +868,11 @@ class Firefly
         $content = file_get_contents($file);
 
         // Decrypts the data
-        $content = openssl_decrypt($content, 'AES-256-CBC', $key, 0, $iv);
+        if (Util::startsWith($content, Util::ENCRYPTION_PREFIX)) {
+            $content = Util::decryptWithSecret($content, $key);
+        } else {
+            $content = openssl_decrypt($content, 'AES-256-CBC', $key, 0, mb_substr($key, 0, 16));
+        }
         if ($content === false) throw new ConsoleException(self::getCommand(), self::getArgs(), 'Unable to decrypt or wrong key used');
 
         // Saves the new content

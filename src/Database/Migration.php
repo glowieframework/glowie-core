@@ -59,6 +59,9 @@ abstract class Migration
      */
     public function __construct()
     {
+        // Calls the init method before connecting, so it can change the connection settings
+        if (is_callable([$this, 'init'])) $this->init();
+
         // Creates the connection and stores the migration name
         $this->name = Util::classname($this);
         $this->table = config('migrations.table', 'migrations');

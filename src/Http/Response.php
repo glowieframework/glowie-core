@@ -578,9 +578,9 @@ class Response
      */
     public function withInputs(array $name = [])
     {
-        $data = Rails::getRequest();
-        if (!empty($name)) $data = $data->only($name);
-        return $this->withFlash('input', $data->toArray());
+        $data = Rails::getRequest()->toArray();
+        if (!empty($name)) $data = array_intersect_key($data, array_flip($name));
+        return $this->withFlash('input', $data);
     }
 
     /**

@@ -698,6 +698,7 @@ class Rails
             // Parse parameters and route name
             self::$currentParams = $config['params'];
             self::$currentRoute = $config['name'];
+            self::$request->mergeRouteParams(self::$currentParams);
             $mergedParams = array_merge([self::$request], array_values(self::$currentParams));
 
             // Checks if there is a redirect configuration
@@ -946,6 +947,7 @@ class Rails
         }
 
         self::$currentParams = $params;
+        self::$request->mergeRouteParams($params);
 
         // Checks if the action exists
         if (is_callable([self::$controller, $action])) {

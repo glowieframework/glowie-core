@@ -23,6 +23,12 @@ class Util
 {
 
     /**
+     * Prefix of strings encrypted with the current encryption format.
+     * @var string
+     */
+    public const ENCRYPTION_PREFIX = 'g1:';
+
+    /**
      * Returns the current Glowie core version.
      * @return string Current Glowie core version.
      */
@@ -679,8 +685,9 @@ class Util
      */
     public static function replaceFirst(string $haystack, string $needle, string $replace)
     {
-        $pos = mb_strpos($haystack, $needle);
-        if ($pos !== false) $haystack = substr_replace($haystack, $replace, $pos, mb_strlen($needle));
+        if ($needle === '') return $haystack;
+        $pos = strpos($haystack, $needle);
+        if ($pos !== false) $haystack = substr_replace($haystack, $replace, $pos, strlen($needle));
         return $haystack;
     }
 
@@ -693,8 +700,9 @@ class Util
      */
     public static function replaceLast(string $haystack, string $needle, string $replace)
     {
-        $pos = mb_strpos($haystack, $needle);
-        if ($pos !== false) $haystack = substr_replace($haystack, $replace, $pos, mb_strlen($needle));
+        if ($needle === '') return $haystack;
+        $pos = strrpos($haystack, $needle);
+        if ($pos !== false) $haystack = substr_replace($haystack, $replace, $pos, strlen($needle));
         return $haystack;
     }
 
@@ -721,62 +729,117 @@ class Util
     public static function limitStringWords(string $string, int $words, string $end = '...')
     {
         $string = explode(' ', $string, $words + 1);
-        if (isset($string[$words])) unset($string[$words]);
+        if (!isset($string[$words])) return implode(' ', $string);
+        unset($string[$words]);
         return implode(' ', $string) . $end;
     }
 
     /**
-     * Encrypts a string using your application secret keys.
+     * Encrypts a string using your application secret keys.\
+     * Uses AES-256-CBC with a random IV and an HMAC signature to ensure the data integrity.
      * @param string $string String to encrypt.
-     * @param string $method (Optional) Hashing algorithm to use in encryption.
+     * @param string $method (Optional) Hashing algorithm to use in the keys derivation and signature.
      * @param string|null $token (Optional) Optional token to use in encryption. Leave empty to use your app default token.
      * @return string|bool Returns the encrypted string on success or false on errors.
      */
     public static function encryptString(string $string, string $method = 'sha256', ?string $token = null)
     {
-        // Validate method
-        if (!in_array($method, hash_algos())) throw new Exception('encryptString(): Invalid hashing algorithm');
-
-        // Get app key and hash it
-        $key = config('secret.app_key');
-        if (empty($key)) throw new Exception('encryptString(): Application key was not defined');
-        $key = hash($method, $key);
-
-        // Get token and hash it
-        $token = $token ?? config('secret.app_token');
-        if (empty($token)) throw new Exception('encryptString(): Application token was not defined');
-        $token = hash($method, $token);
-
-        // Encrypts the string
-        $iv = mb_substr($token, 0, 16);
-        return openssl_encrypt($string, "AES-256-CBC", $key, 0, $iv);
+        [$key, $token] = self::getEncryptionSecrets('encryptString', $method, $token);
+        return self::encryptWithSecret($string, $key . '|' . $token, $method);
     }
 
     /**
      * Decrypts a string using your application secret keys.
      * @param string $string String to decrypt.
-     * @param string $method (Optional) Hashing algorithm to use in decryption.
+     * @param string $method (Optional) Hashing algorithm used in the encryption.
      * @param string|null $token (Optional) Token to use in decryption. Leave empty to use your app default token.
-     * @return string|bool Returns the decrypted string on success or false on errors.
+     * @return string|bool Returns the decrypted string on success or false on errors (including tampered data).
      */
     public static function decryptString(string $string, string $method = 'sha256', ?string $token = null)
     {
-        // Validate method
-        if (!in_array($method, hash_algos())) throw new Exception('decryptString(): Invalid hashing algorithm');
+        [$key, $token] = self::getEncryptionSecrets('decryptString', $method, $token);
 
-        // Get app key and hash it
+        // Current format
+        if (self::startsWith($string, self::ENCRYPTION_PREFIX)) return self::decryptWithSecret($string, $key . '|' . $token, $method);
+
+        // Legacy format (static IV, no signature), kept for backwards compatibility
+        $iv = mb_substr(hash($method, $token), 0, 16);
+        return openssl_decrypt($string, 'AES-256-CBC', hash($method, $key), 0, $iv);
+    }
+
+    /**
+     * **(Internal use only)** Encrypts a string with a secret.
+     * @param string $string String to encrypt.
+     * @param string $secret Secret to derive the encryption and signature keys from.
+     * @param string $method (Optional) Hashing algorithm to use in the keys derivation and signature.
+     * @return string|bool Returns the encrypted string on success or false on errors.
+     */
+    public static function encryptWithSecret(string $string, string $secret, string $method = 'sha256')
+    {
+        [$encKey, $macKey] = self::deriveEncryptionKeys($secret, $method);
+        $iv = random_bytes(16);
+        $cipher = openssl_encrypt($string, 'AES-256-CBC', $encKey, OPENSSL_RAW_DATA, $iv);
+        if ($cipher === false) return false;
+        $mac = hash_hmac($method, $iv . $cipher, $macKey, true);
+        return self::ENCRYPTION_PREFIX . base64_encode($iv . $mac . $cipher);
+    }
+
+    /**
+     * **(Internal use only)** Decrypts a string encrypted with `encryptWithSecret()`.
+     * @param string $string String to decrypt.
+     * @param string $secret Secret used in the encryption.
+     * @param string $method (Optional) Hashing algorithm used in the encryption.
+     * @return string|bool Returns the decrypted string on success or false on errors (including tampered data).
+     */
+    public static function decryptWithSecret(string $string, string $secret, string $method = 'sha256')
+    {
+        if (!self::startsWith($string, self::ENCRYPTION_PREFIX)) return false;
+        $data = base64_decode(mb_substr($string, mb_strlen(self::ENCRYPTION_PREFIX)), true);
+        if ($data === false) return false;
+
+        // Splits the payload
+        [$encKey, $macKey] = self::deriveEncryptionKeys($secret, $method);
+        $macLength = strlen(hash_hmac($method, '', $macKey, true));
+        if (strlen($data) <= 16 + $macLength) return false;
+        $iv = substr($data, 0, 16);
+        $mac = substr($data, 16, $macLength);
+        $cipher = substr($data, 16 + $macLength);
+
+        // Validates the signature
+        if (!hash_equals(hash_hmac($method, $iv . $cipher, $macKey, true), $mac)) return false;
+        return openssl_decrypt($cipher, 'AES-256-CBC', $encKey, OPENSSL_RAW_DATA, $iv);
+    }
+
+    /**
+     * Gets and validates the application secrets used in encryption.
+     * @param string $caller Caller method name, used in error messages.
+     * @param string $method Hashing algorithm.
+     * @param string|null $token Custom token, if any.
+     * @return array Returns an array with the app key and token.
+     */
+    private static function getEncryptionSecrets(string $caller, string $method, ?string $token)
+    {
+        if (!in_array($method, hash_hmac_algos())) throw new Exception($caller . '(): Invalid hashing algorithm');
         $key = config('secret.app_key');
-        if (empty($key)) throw new Exception('decryptString(): Application key was not defined');
-        $key = hash($method, $key);
-
-        // Get token and hash it
+        if (empty($key)) throw new Exception($caller . '(): Application key was not defined');
         $token = $token ?? config('secret.app_token');
-        if (empty($token)) throw new Exception('decryptString(): Application token was not defined');
-        $token = hash($method, $token);
+        if (empty($token)) throw new Exception($caller . '(): Application token was not defined');
+        return [$key, $token];
+    }
 
-        // Decrypts the string
-        $iv = mb_substr($token, 0, 16);
-        return openssl_decrypt($string, "AES-256-CBC", $key, 0, $iv);
+    /**
+     * Derives the encryption and signature keys from a secret.
+     * @param string $secret Secret to derive the keys from.
+     * @param string $method Hashing algorithm.
+     * @return array Returns an array with the encryption and signature keys.
+     */
+    private static function deriveEncryptionKeys(string $secret, string $method)
+    {
+        if (!in_array($method, hash_hmac_algos())) throw new Exception('Encryption: Invalid hashing algorithm');
+        return [
+            hash_hmac($method, 'glowie-encryption-key', $secret, true),
+            hash_hmac($method, 'glowie-signature-key', $secret, true)
+        ];
     }
 
     /**
@@ -808,7 +871,7 @@ class Util
      */
     public static function uniqueToken()
     {
-        return md5(uniqid(self::randomToken(8)));
+        return self::randomToken(32);
     }
 
     /**
@@ -846,10 +909,14 @@ class Util
     public static function randomString(int $length, bool $letters = true, bool $numbers = false, bool $specialchars = false)
     {
         $data = '';
-        if ($letters) $data .= 'abcdefghijklmnopqABCDEFGHIJKLMNOPQ';
+        if ($letters) $data .= 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
         if ($numbers) $data .= '0123456789';
         if ($specialchars) $data .= '!@#$%&*(){}[]-+=/.,;:?\\|_';
-        return mb_substr(str_shuffle($data), 0, $length);
+        if ($data === '' || $length < 1) return '';
+        $max = strlen($data) - 1;
+        $result = '';
+        for ($i = 0; $i < $length; $i++) $result .= $data[random_int(0, $max)];
+        return $result;
     }
 
     /**
@@ -860,7 +927,8 @@ class Util
      */
     public static function randomNumber(int $length, bool $int = false)
     {
-        $result = self::randomString($length, false, true);
+        if ($length < 1) return $int ? 0 : '';
+        $result = (string)random_int(1, 9) . self::randomString($length - 1, false, true);
         return $int ? (int)$result : $result;
     }
 
@@ -1039,8 +1107,8 @@ class Util
      */
     public static function getFiles(string $pattern)
     {
-        $files = glob($pattern) ?? [];
-        $folders = glob(dirname($pattern) . '/*', GLOB_ONLYDIR) ?? [];
+        $files = glob($pattern) ?: [];
+        $folders = glob(dirname($pattern) . '/*', GLOB_ONLYDIR) ?: [];
         foreach ($folders as $dir) $files = array_merge($files, self::getFiles($dir . '/' . basename($pattern)));
         return $files;
     }

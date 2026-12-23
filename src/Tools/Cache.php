@@ -384,7 +384,8 @@ class Cache implements JsonSerializable
             ->column('value', 'key')
             ->map(function ($value) {
                 return !is_null($value) ? unserialize($value) : null;
-            });
+            })
+            ->toArray();
     }
 
     /**

@@ -94,34 +94,41 @@ class Validator
             if (is_array($rule)) {
                 foreach ($rule as $name) {
                     // Checks for custom message
-                    $key = "$field.$name";
-                    if (!empty($this->messages[$key])) {
-                        $messages[$field][] = $this->messages[$key];
-                    } else {
-                        try {
-                            $messages[$field][] = __("validation.$name", ['field' => $field], $lang);
-                        } catch (i18nException $th) {
-                            $messages[$field][] = "The $field field failed the $name validation rule.";
-                        }
-                    }
+                    $messages[$field][] = $this->getMessage($field, $name, $lang);
                 }
             } else {
                 // Checks for custom message
-                $key = "$field.$rule";
-                if (!empty($this->messages[$key])) {
-                    $messages[$field][] = $this->messages[$key];
-                } else {
-                    try {
-                        $messages[$field][] = __("validation.$rule", ['field' => $field], $lang);
-                    } catch (i18nException $th) {
-                        $messages[$field][] = "The $field field failed the $rule validation rule.";
-                    }
-                }
+                $messages[$field][] = $this->getMessage($field, $rule, $lang);
             }
         }
 
         // Returns the messages
         return new ValidationMessages($messages);
+    }
+
+    /**
+     * Gets the error message of a field rule.
+     * @param string $field Field name.
+     * @param string $rule Rule name.
+     * @param string|null $lang (Optional) Language name to get the message from.
+     * @return string Returns the custom message, the translated message or a default message.
+     */
+    private function getMessage(string $field, string $rule, ?string $lang = null)
+    {
+        // Checks for custom message
+        $key = "$field.$rule";
+        if (!empty($this->messages[$key])) return $this->messages[$key];
+
+        // Checks for translated message
+        try {
+            $message = __("validation.$rule", ['field' => $field], $lang);
+            if (is_string($message) && $message !== '') return $message;
+        } catch (i18nException $th) {
+            // Uses the default message
+        }
+
+        // Returns the default message
+        return "The $field field failed the $rule validation rule.";
     }
 
     /**
@@ -267,9 +274,9 @@ class Validator
         foreach ((array)$rules as $rule) {
 
             // Check for callable rule
-            if (is_callable($rule)) {
+            if (!is_string($rule) && is_callable($rule)) {
                 $cb = call_user_func_array($rule, [$data]);
-                if ($cb === false) $result['callable'];
+                if ($cb === false) $result[] = 'callable';
 
                 // Stop on bail
                 if ($bail && !empty($result)) break;
@@ -277,7 +284,7 @@ class Validator
             }
 
             // Parse rule parameters, if available
-            $rule = explode(':', $rule, 2);
+            $rule = preg_split('/(?<!:):(?!:)/', (string)$rule, 2);
             $type = mb_strtolower($rule[0]);
 
             // Check type of rule
@@ -507,7 +514,7 @@ class Validator
                 // [NOT_DIRECTORY] - Checks if path is not an existing directory
                 case 'notdirectory':
                 case 'not_directory':
-                    if (is_string($data) && !is_dir($data)) $result[] = 'not_directory';
+                    if (is_string($data) && is_dir($data)) $result[] = 'not_directory';
                     break;
 
                 // [MIME] - Checks if file matches a list of mime types
@@ -702,7 +709,7 @@ class Validator
                     if (!isset($rule[1])) throw new Exception('Validator: Missing parameter for "required_without_all" rule');
                     $required = true;
                     foreach (explode(',', $rule[1]) as $field) {
-                        if (!isset($this->context[$field]) || !is_empty($this->context[$field])) {
+                        if (isset($this->context[$field]) && !is_empty($this->context[$field])) {
                             $required = false;
                             break;
                         }
@@ -741,7 +748,7 @@ class Validator
 
                 // Fallback to custom rules
                 default:
-                    if (!self::callCustomRule($type, $data, $rule[1] ?? null)) $result[] = $type;
+                    if (!self::callCustomRule($rule[0], $data, $rule[1] ?? null)) $result[] = $rule[0];
                     break;
             }
 
@@ -763,7 +770,16 @@ class Validator
      */
     private static function callCustomRule(string $rule, $data, ?string $params = null)
     {
-        $callback =  self::$custom[$rule] ?? $rule;
+        $callback = self::$custom[$rule] ?? null;
+        if (is_null($callback)) {
+            foreach (self::$custom as $name => $item) {
+                if (mb_strtolower($name) === mb_strtolower($rule)) {
+                    $callback = $item;
+                    break;
+                }
+            }
+        }
+        if (is_null($callback)) $callback = $rule;
         if (!is_callable($callback)) throw new Exception('Validator: Rule "' . $rule . '" does not exist');
         return call_user_func_array($callback, [$data, $params]);
     }

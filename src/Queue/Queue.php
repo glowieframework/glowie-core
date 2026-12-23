@@ -235,26 +235,24 @@ class Queue
      */
     public static function clear(string $queue = 'default', bool $success = true, bool $pending = true, bool $failed = false)
     {
-        // Connects to the database
-        $db = self::getConnection();
-
-        // Sets the queue name
-        if ($queue !== 'all') $db->where('queue', $queue);
-
-        // Ignore locked jobs
-        $db->whereNull('locked_at');
+        // Creates a base query for the queue (locked jobs are always ignored)
+        $query = function () use ($queue) {
+            $db = self::getConnection();
+            if ($queue !== 'all') $db->where('queue', $queue);
+            return $db->whereNull('locked_at');
+        };
 
         // Clear the whole queue
-        if ($success && $failed && $pending) return $db->whereNotNull('id')->delete();
+        if ($success && $failed && $pending) return $query()->whereNotNull('id')->delete();
 
         // Clear successful jobs
-        if ($success) $db->whereNotNull('ran_at')->delete();
+        if ($success) $query()->whereNotNull('ran_at')->delete();
 
         // Clear failed jobs
-        if ($failed) $db->whereNull('ran_at')->where('attempts', '>=', config('queue.max_attempts', 3))->delete();
+        if ($failed) $query()->whereNull('ran_at')->where('attempts', '>=', config('queue.max_attempts', 3))->delete();
 
         // Clear pending jobs
-        if ($pending) $db->whereNull('ran_at')->delete();
+        if ($pending) $query()->whereNull('ran_at')->where('attempts', '<', config('queue.max_attempts', 3))->delete();
 
         return true;
     }

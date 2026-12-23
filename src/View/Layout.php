@@ -257,6 +257,23 @@ class Layout implements JsonSerializable
     }
 
     /**
+     * Starts a new loop pointer.
+     */
+    public static function pushLoop()
+    {
+        Skeltch::pushLoop();
+    }
+
+    /**
+     * Ends the current loop pointer.
+     * @return \Glowie\Core\Element|null Returns the parent loop data, or null if there is none.
+     */
+    public static function popLoop()
+    {
+        return Skeltch::popLoop();
+    }
+
+    /**
      * Gets the loop info for the current foreach loop.
      * @param mixed $variable The variable being iterated in the foreach loop.
      * @return Element Returns an Element with the loop data.

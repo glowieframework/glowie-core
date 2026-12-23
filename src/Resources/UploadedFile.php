@@ -87,7 +87,7 @@ class UploadedFile extends Element
     {
         $content = $this->getContents();
         if ($content === false) return false;
-        return 'data: ' . $this->type . ';base64,' . base64_encode($content);
+        return 'data:' . $this->type . ';base64,' . base64_encode($content);
     }
 
     /**

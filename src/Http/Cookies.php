@@ -40,10 +40,16 @@ class Cookies implements JsonSerializable
     public const EXPIRES_DAY = 86400;
 
     /**
-     * Expiration time of never.
+     * Expiration time of never (the cookie is kept for 5 years).
      * @var null
      */
     public const EXPIRES_NEVER = null;
+
+    /**
+     * Expiration time used for cookies that never expire (5 years).
+     * @var int
+     */
+    private const FOREVER = 157680000;
 
     /**
      * Validator instance.
@@ -113,16 +119,17 @@ class Cookies implements JsonSerializable
      * @param string|array $key Key to set value. You can also pass an associative array\
      * of values to set at once and they will be merged into the cookies.
      * @param mixed $value (Optional) Value to set.
-     * @param int $expires (Optional) Cookie expiration time in seconds.
+     * @param int|null $expires (Optional) Cookie expiration time in seconds. Use `null` for a cookie that never expires.
      * @return Cookies Current Cookies instance for nested calls.
      */
-    public function set($key, $value = null, int $expires = self::EXPIRES_DAY)
+    public function set($key, $value = null, ?int $expires = self::EXPIRES_DAY)
     {
         if (is_array($key)) {
             foreach ($key as $field => $val) $this->set($field, $val, $expires);
         } else {
             $_COOKIE[$key] = $value;
-            setcookie($key, $value, time() + $expires, '/', '', config('cookies.secure', false), config('cookies.restrict', false));
+            $expires = time() + ($expires ?? self::FOREVER);
+            setcookie($key, (string)$value, $expires, '/', '', config('cookies.secure', false), config('cookies.restrict', true));
         }
         return $this;
     }
@@ -131,10 +138,10 @@ class Cookies implements JsonSerializable
      * Sets an encrypted string value in the cookies data.
      * @param string $key Key to set value.
      * @param string $value Value to be store encrypted.
-     * @param int $expires (Optional) Cookie expiration time in seconds.
+     * @param int|null $expires (Optional) Cookie expiration time in seconds. Use `null` for a cookie that never expires.
      * @return Cookies Current Cookies instance for nested calls.
      */
-    public function setEncrypted(string $key, string $value, int $expires = self::EXPIRES_DAY)
+    public function setEncrypted(string $key, string $value, ?int $expires = self::EXPIRES_DAY)
     {
         return $this->set($key, encrypt($value), $expires);
     }

@@ -640,7 +640,7 @@ class Collection implements ArrayAccess, JsonSerializable, Iterator, Countable
      * @param callable|null $callback (Optional) Custom comparison function callback.
      * @return Collection Returns a new Collection containing the difference.
      */
-    public function diff(Collection $compare, ?callable $callback)
+    public function diff(Collection $compare, ?callable $callback = null)
     {
         $compare = $compare->toArray();
         if (!is_null($callback)) {
@@ -656,7 +656,7 @@ class Collection implements ArrayAccess, JsonSerializable, Iterator, Countable
      * @param callable|null $callback (Optional) Custom comparison function callback.
      * @return Collection Returns a new Collection containing the difference.
      */
-    public function diffAssoc(Collection $compare, ?callable $callback)
+    public function diffAssoc(Collection $compare, ?callable $callback = null)
     {
         $compare = $compare->toArray();
         if (!is_null($callback)) {
@@ -672,7 +672,7 @@ class Collection implements ArrayAccess, JsonSerializable, Iterator, Countable
      * @param callable|null $callback (Optional) Custom comparison function callback.
      * @return Collection Returns a new Collection containing the difference.
      */
-    public function diffKeys(Collection $compare, ?callable $callback)
+    public function diffKeys(Collection $compare, ?callable $callback = null)
     {
         $compare = $compare->toArray();
         if (!is_null($callback)) {
@@ -689,7 +689,7 @@ class Collection implements ArrayAccess, JsonSerializable, Iterator, Countable
      * @param bool $preserveKeys (Optional) Keep current keys in slice.
      * @return Collection Returns a new Collection.
      */
-    public function slice(int $offset, ?int $length, bool $preserveKeys = false)
+    public function slice(int $offset, ?int $length = null, bool $preserveKeys = false)
     {
         return collect(array_slice($this->__data, $offset, $length, $preserveKeys));
     }
@@ -703,6 +703,7 @@ class Collection implements ArrayAccess, JsonSerializable, Iterator, Countable
      */
     public function take(int $length, bool $preserveKeys = false)
     {
+        if ($length < 0) return $this->slice($length, null, $preserveKeys);
         return $this->slice(0, $length, $preserveKeys);
     }
 

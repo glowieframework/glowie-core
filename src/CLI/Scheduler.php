@@ -76,7 +76,8 @@ class Scheduler
     }
 
     /**
-     * Runs the scheduled tasks.
+     * Runs the scheduled tasks.\
+     * If there are tasks scheduled in seconds, the scheduler keeps running until the end of the current minute.
      * @return bool Returns true on success, false if no task exists.
      */
     public static function run()
@@ -84,10 +85,66 @@ class Scheduler
         // Checks if the tasks are empty
         if (empty(self::$tasks)) return false;
 
+        try {
+            // Runs the due tasks
+            $time = Firefly::getArg('time');
+            if (is_empty($time)) $time = null;
+            self::runDueTasks($time ?? 'now');
+
+            // Keeps running the tasks scheduled in seconds until the end of the current minute
+            if (is_null($time) && self::hasSecondsTasks()) {
+                $minute = date('Y-m-d H:i');
+                while (true) {
+                    usleep((int)max(1, (1 - fmod(microtime(true), 1)) * 1000000));
+                    if (date('Y-m-d H:i') !== $minute) break;
+                    self::runDueTasks('now', true);
+                }
+            }
+        } finally {
+            // Clears the tasks, so they are not registered twice in the next run
+            self::$tasks = [];
+        }
+
+        // Returns the result
+        return true;
+    }
+
+    /**
+     * Checks if there are tasks scheduled in seconds.
+     * @return bool Returns true or false.
+     */
+    private static function hasSecondsTasks()
+    {
+        foreach (self::$tasks as $task) {
+            if (self::isSecondsExpression($task['expression'])) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Checks if a cron expression has the seconds field.
+     * @param string $expression Cron expression.
+     * @return bool Returns true or false.
+     */
+    private static function isSecondsExpression(string $expression)
+    {
+        return count(preg_split('/\s+/', trim($expression))) === 6;
+    }
+
+    /**
+     * Runs the tasks that are due.
+     * @param string $time Date/time to check the tasks.
+     * @param bool $secondsOnly (Optional) Run only the tasks scheduled in seconds.
+     */
+    private static function runDueTasks(string $time, bool $secondsOnly = false)
+    {
         // Loops through each task
         foreach (self::$tasks as $i => $task) {
             $lockFile = null;
             $shouldRun = true;
+
+            // Checks if only tasks in seconds should run
+            if ($secondsOnly && !self::isSecondsExpression($task['expression'])) continue;
 
             // Checks the environments condition
             if (!empty($task['conditions']['env'])) {
@@ -95,7 +152,6 @@ class Scheduler
             }
 
             // Sets the task timezone
-            $time = Firefly::getArg('time', 'now');
             $now = new DateTime($time, new DateTimeZone($task['conditions']['timezone'] ?? date_default_timezone_get()));
 
             // Checks for between conditions
@@ -155,9 +211,6 @@ class Scheduler
                 }
             }
         }
-
-        // Returns the result
-        return true;
     }
 
     /**
